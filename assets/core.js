@@ -16,9 +16,14 @@ const mins=k=>Math.max(3,Math.round(k*1.5+2));
 const grab=async(u,ms=8000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.json()}finally{clearTimeout(t)}};
 const place=f=>{const p=f.properties,st=[p.housenumber,p.street].filter(Boolean).join(' '),t=p.name||st||p.city||'Pinned place';return{t,s:[p.name?st:'',p.district&&!p.city?p.district:'',p.city||p.town||p.village||p.county,p.state].filter(x=>x&&x!==t).join(', '),ll:[f.geometry.coordinates[1],f.geometry.coordinates[0]]}};
 const full=p=>p?p.t+(p.s?', '+p.s:''):'';
+const NOM='https://nominatim.openstreetmap.org/';
+const spot=d=>{const a=d.address||{},st=[a.house_number,a.road].filter(Boolean).join(' '),t=d.name||st||a.suburb||a.city||'Pinned place';return{t,s:[d.name&&d.name!==st?st:'',a.suburb,a.city||a.town||a.village||a.county,a.state].filter((x,i,l)=>x&&x!==t&&l.indexOf(x)===i).join(', '),ll:[r2x(+d.lat),r2x(+d.lon)]}};
+/* suggest() runs while typing. find() runs only when the person asks for a search. */
 const geo={
-  async search(q,near,shops){const n=near||[43.7,-79.4],d=await grab(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${shops?12:10}&lang=en&lat=${n[0]}&lon=${n[1]}${shops?'&osm_tag=shop:car_repair':''}`);return d.features.filter(f=>f.properties.countrycode==='CA').map(place)},
-  async at(ll){try{const d=await grab(`https://photon.komoot.io/reverse?lang=en&lat=${ll[0]}&lon=${ll[1]}`);if(d.features[0])return{...place(d.features[0]),ll}}catch{}return{t:'Location on the map',s:ll.map(x=>x.toFixed(5)).join(', '),ll}},
+  async suggest(q,near){const n=near||[43.7,-79.4],d=await grab(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&lat=${n[0]}&lon=${n[1]}`,4000);return d.features.filter(f=>f.properties.countrycode==='CA').map(place)},
+  async find(q){return(await grab(`${NOM}search?format=jsonv2&addressdetails=1&countrycodes=ca&limit=6&accept-language=en&viewbox=-80.3,44.4,-78.5,43.2&q=${encodeURIComponent(q)}`)).map(spot)},
+  async shops([a,o]){for(const r of [.06,.25]){const d=await grab(`${NOM}search?format=jsonv2&addressdetails=1&countrycodes=ca&limit=20&accept-language=en&bounded=1&viewbox=${o-r*1.4},${a+r},${o+r*1.4},${a-r}&q=car%20repair`);const l=d.filter(x=>x.name).map(spot);if(l.length)return l}return[]},
+  async at(ll){try{const d=await grab(`${NOM}reverse?format=jsonv2&accept-language=en&lat=${ll[0]}&lon=${ll[1]}`);if(d.address)return{...spot(d),ll}}catch{}return{t:'Location on the map',s:ll.map(x=>x.toFixed(5)).join(', '),ll}},
   async route(a,b){try{const d=await grab(`https://router.project-osrm.org/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=simplified&geometries=geojson`),r=d.routes[0];return{km:Math.round(r.distance/100)/10,min:Math.max(2,Math.round(r.duration/60)),line:r.geometry.coordinates.map(c=>[r2x(c[1]),r2x(c[0])])}}catch{const k=km(a,b);return{km:k,min:mins(k),line:[a,b]}}}};
 const r2x=n=>Math.round(n*1e5)/1e5;
 const DOCS=['Tow driver certificate (TSSEA)','Tow operator certificate (TSSEA)','CVOR certificate','Insurance'];

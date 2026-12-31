@@ -41,12 +41,16 @@ function loc(k){const p=R[k],from=k==='from';
   ${from?'<p class="mute small">Your location is used only to look up the address and the route with OpenStreetMap services.</p>':''}${p?ok:''}</div>`}
 function results(){if(Q.busy===true)return `<div class="busy"><i class="spin"></i>Searching…</div>`;if(!Q.res)return '';
   const from=step==='where';
-  return `<div class="list">${Q.res.map((p,i)=>li('take',i,'place',`<b>${esc(p.t)}</b>`,esc(p.s)+(!from&&R.from?.ll?`, ${km(R.from.ll,p.ll)} km away`:''),'')).join('')}${Q.q.trim().length>3?li('typed','','pen','Use what I typed',esc(Q.q.trim()),''):''}</div>${Q.res.length?'':'<p class="mute" style="margin-top:8px">No match in Canada. Try the street number and city.</p>'}`}
+  const t=Q.q.trim(),none=Q.how&&!Q.res.length&&!Q.err;
+  return `${none?`<p class="mute" style="margin-bottom:8px">${Q.how==='shops'?'No repair shop found near the vehicle.':'No match in Canada. Try the street number and city.'}</p>`:''}<div class="list">${Q.res.map((p,i)=>li('take',i,'place',`<b>${esc(p.t)}</b>`,esc(p.s)+(!from&&R.from?.ll?`, ${km(R.from.ll,p.ll)} km away`:''),'')).join('')}${t.length>2&&Q.how!=='find'?li('find','','search','Search this address',esc(t),''):''}${t.length>3&&Q.how?li('typed','','pen','Use what I typed',esc(t),''):''}</div>`}
 let seq=0,deb;
 const kind=()=>step==='where'?'from':'to';
 function put(p){R[kind()]=p;R.route=null;clearQ();render()}
-function picked(ll){const n=++seq,k=kind();Q.busy=true;clearTimeout(deb);const c=$('#pk');if(c)c.innerHTML='<div class="busy"><i class="spin"></i>Finding the address…</div>';deb=setTimeout(async()=>{const p=await geo.at(ll);if(n!==seq||!Q.pick)return;R[k]=p;R.route=null;Q.busy=false;fitKey='pick'+k+JSON.stringify([p.ll]);render()},500)}
-async function look(q,shops){const n=++seq;Q.busy=true;$('#res').innerHTML=results();try{const r=await geo.search(q,R.from?.ll,shops);if(n!==seq)return;Q.res=shops&&R.from?.ll?r.sort((a,b)=>km(R.from.ll,a.ll)-km(R.from.ll,b.ll)).slice(0,8):r.slice(0,6)}catch{if(n!==seq)return;Q.res=[];Q.err='The address search is not answering. You can use what you typed.'}Q.busy=false;if($('#res'))render()}
+function picked(ll){const n=++seq,k=kind();Q.busy=true;clearTimeout(deb);const c=$('#pk');if(c)c.innerHTML='<div class="busy"><i class="spin"></i>Finding the address…</div>';deb=setTimeout(async()=>{const p=await geo.at(ll);if(n!==seq||!Q.pick)return;R[k]=p;R.route=null;Q.busy=false;fitKey='pick'+k+JSON.stringify([p.ll]);render()},900)}
+async function look(q,how){const n=++seq;clearTimeout(deb);Q.busy=true;Q.err='';Q.how=how;$('#res').innerHTML=results();
+  try{const r=how==='shops'?(await geo.shops(R.from.ll)).sort((a,b)=>km(R.from.ll,a.ll)-km(R.from.ll,b.ll)).slice(0,8):how==='find'?await geo.find(q):(await geo.suggest(q,R.from?.ll)).slice(0,6);if(n!==seq)return;Q.res=r}
+  catch{if(n!==seq)return;Q.res=[];if(how)Q.err=how==='shops'?'The list of shops did not load. Please type the garage.':'The address search is not answering. You can use what you typed.'}
+  Q.busy=false;if($('#res'))render()}
 async function plan(){step='review';if(!isTow(R.s)||R.route){render(true);return}
   R.busy=true;render(true);const a=R.from.ll,b=R.to.ll,r=a&&b?await geo.route(a,b):{km:null,line:null};R.busy=false;R.route=r;if(step==='review')render()}
 const next=()=>{const m=['help','vehicle','where',...(isTow(R.s)?['dest']:[]),'contact'];
@@ -89,7 +93,8 @@ Object.assign(ACTS,{
     navigator.geolocation.getCurrentPosition(async g=>{if(n!==seq)return;const p=await geo.at([r2x(g.coords.latitude),r2x(g.coords.longitude)]);if(n!==seq)return;put({...p,acc:Math.round(g.coords.accuracy)})},e=>{if(n!==seq)return;Q.busy=false;Q.err=e.code===1?'Location is blocked for this page. Allow it in your browser settings, or type the address.':'Your location was not found. Please type the address.';render()},{enableHighAccuracy:true,timeout:15000,maximumAge:30000})},
   take(v){put(Q.res[+v])},typed(){put({t:Q.q.trim(),s:'Typed address',ll:null})},home(){put(S.me.home)},
   pick(v){clearQ();Q.pick=v==='1';fitKey='';render(true);if(Q.pick&&MAP){const c=MAP.getCenter();picked([r2x(c.lat),r2x(c.lng)])}},
-  shops(){if(!R.from?.ll)return toast('The vehicle’s address is not on the map. Please type the garage.');look('auto',true)},
+  shops(){if(!R.from?.ll)return toast('The vehicle’s address is not on the map. Please type the garage.');look('','shops')}
+  ,find(){look(Q.q.trim(),'find')},
   okloc(){if(homing){S.me.home=R.to;save();homing=false;R.to=null;step='help';tab='me';clearQ();return render(true)}next()},
   sethome(){homing=true;tab='home';S.open=0;R.to=null;step='dest';clearQ();render(true)},nohome(){S.me.home=null;save();render()},
   sendcode(){if(!okMe())return;code=true;cc='';save();render(true)},recode(){code=false;render()},
@@ -117,9 +122,9 @@ document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(d.vf&&t.tagName==='INPUT'){V[d.vf]=t.value;$('#vsave').disabled=!vok()}
   if(t.id==='cc')cc=t.value.trim();if(t.id==='note')R.note=t.value;
   if(t.id==='sig'){sig=t.value;$('#sigb').disabled=!sig.trim()}
-  if(t.id==='q'){const was=!!Q.q;Q.q=t.value;Q.err='';clearTimeout(deb);seq++;if(Q.q.trim().length<3){Q.res=null;Q.busy=false;$('#res').innerHTML='';if(was!==!!Q.q)render();return}if(!was)render();deb=setTimeout(()=>look(Q.q.trim()),450)}});
+  if(t.id==='q'){const was=!!Q.q;Q.q=t.value;Q.err='';clearTimeout(deb);seq++;if(Q.q.trim().length<3){Q.res=null;Q.busy=false;$('#res').innerHTML='';if(was!==!!Q.q)render();return}if(!was)render();deb=setTimeout(()=>look(Q.q.trim()),500)}});
 document.addEventListener('change',e=>{const t=e.target,k=t.dataset.vf;if(k&&t.tagName==='SELECT'){V[k]=t.value;if(k==='make'){V.model='';V.other=''}render()}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='q'){e.preventDefault();e.target.blur()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='q'){e.preventDefault();if(Q.q.trim().length>2){e.target.blur();look(Q.q.trim(),'find')}}});
 window.onSay=id=>{const j=job(id);if(j&&!j.manual&&j.st==='way'&&!j.said){j.said=true;save();setTimeout(()=>{say(id,'d','I can see your location. I am on my way.');render()},1800)}};
 start(()=>{const j=cur(),t={reqs:'My requests',me:'Account',bell:'Notifications'}[tab]||(j?'Roadside assistance':homing?'Add my home':TITLES[step]),b=tab==='bell'||j||(tab==='home'&&step!=='help');
   return `${DEMO('Demo. No truck will come.')}<header class="bar"><span class="side0">${b?`<button class="icon" data-a="back" aria-label="Back">${I('back')}</button>`:I('std')}</span><span class="title">${t}</span><span class="side1">${tab==='home'&&!j&&step!=='help'&&!homing&&!back2?'<button class="txt" data-a="quit">Cancel</button>':bell('c')}</span></header><main class="phone">${tab==='reqs'?list():tab==='me'?acct():tab==='bell'?notes('c'):j?open(j):STEPS[step]()}</main><nav class="nav">${[['home','std','Roadside'],['reqs','history','My requests'],['me','user','Account']].map(([k,i,n])=>`<button data-a="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}>${I(i)}${n}</button>`).join('')}</nav>`});
