@@ -46,9 +46,9 @@ function results(){if(Q.busy===true)return `<div class="busy"><i class="spin"></
 let seq=0,deb;
 const kind=()=>step==='where'?'from':'to';
 function put(p){R[kind()]=p;R.route=null;clearQ();render()}
-function picked(ll){const n=++seq,k=kind();Q.busy=true;clearTimeout(deb);const c=$('#pk');if(c)c.innerHTML='<div class="busy"><i class="spin"></i>Finding the address…</div>';deb=setTimeout(async()=>{const p=await geo.at(ll);if(n!==seq||!Q.pick)return;R[k]=p;R.route=null;Q.busy=false;fitKey='pick'+k+JSON.stringify([p.ll]);render()},900)}
+function picked(ll){const n=++seq,k=kind();Q.busy=true;clearTimeout(deb);const c=$('#pk');if(c)c.innerHTML='<div class="busy"><i class="spin"></i>Finding the address…</div>';const o=$('[data-a=okloc]');if(o)o.disabled=true;deb=setTimeout(async()=>{const p=await geo.at(ll);if(n!==seq||!Q.pick)return;R[k]=p;R.route=null;Q.busy=false;fitKey='pick'+k+JSON.stringify([p.ll]);render()},900)}
 async function look(q,how){const n=++seq;clearTimeout(deb);Q.busy=true;Q.err='';Q.how=how;$('#res').innerHTML=results();
-  try{const r=how==='shops'?(await geo.shops(R.from.ll)).sort((a,b)=>km(R.from.ll,a.ll)-km(R.from.ll,b.ll)).slice(0,8):how==='find'?await geo.find(q):(await geo.suggest(q,R.from?.ll)).slice(0,6);if(n!==seq)return;Q.res=r}
+  try{const r=how==='shops'?(await geo.shops(R.from.ll)).sort((a,b)=>km(R.from.ll,a.ll)-km(R.from.ll,b.ll)).slice(0,8):how==='find'?await geo.find(q,R.from?.ll):(await geo.suggest(q,R.from?.ll)).slice(0,6);if(n!==seq)return;Q.res=r}
   catch{if(n!==seq)return;Q.res=[];if(how)Q.err=how==='shops'?'The list of shops did not load. Please type the garage.':'The address search is not answering. You can use what you typed.'}
   Q.busy=false;if($('#res'))render()}
 async function plan(){step='review';if(!isTow(R.s)||R.route){render(true);return}
